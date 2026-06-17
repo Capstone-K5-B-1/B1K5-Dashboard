@@ -39,8 +39,8 @@ export default function AppSidebar() {
 
   const menuItems = [
     { name: "Dashboard", href: "/admin/dashboard", icon: <DashboardIcon /> },
-    { name: "Users", href: "/admin/users", icon: <UsersIcon /> },
-    { name: "Settings", href: "/admin/settings", icon: <SettingsIcon /> },
+    // { name: "Users", href: "/admin/users", icon: <UsersIcon /> },
+    // { name: "Settings", href: "/admin/settings", icon: <SettingsIcon /> },
   ];
 
   const SidebarContent = () => (
@@ -56,7 +56,7 @@ export default function AppSidebar() {
             width={120}
             height={32}
             alt="Logo"
-            className="object-contain"
+            className="object-contain w-auto h-auto"
             priority
           />
         ) : (

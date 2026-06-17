@@ -1,15 +1,40 @@
 // src/hooks/useUser.ts
 "use client";
 
-import { useState } from "react";
-import { loginByCustomerId, saveSession, clearSession, getSession, type AuthUser } from "../services/user";
+import { useState, useCallback } from "react";
+import {
+  loginByCustomerId,
+  saveSession,
+  clearSession,
+  getSession,
+  getAllUsers,
+  getAllUsersWithSegments,
+  getUserById,
+  getUserSegment,
+  predictUserSegment,
+  type AuthUser,
+  type UserProfile,
+  type UserWithSegmentProfile,
+  type UsersWithSegmentsResponse,
+  type UserSegmentResponse,
+} from "../services/user";
 
 interface UseUserReturn {
+  // Auth state
   user: AuthUser | null;
   loading: boolean;
   error: string | null;
+
+  // Auth actions
   login: (customerId: string, rememberMe?: boolean) => Promise<AuthUser>;
   logout: () => void;
+
+  // User data actions
+  fetchAllUsers: () => Promise<UserProfile[]>;
+  fetchAllUsersWithSegments: () => Promise<UsersWithSegmentsResponse>;
+  fetchUserById: (id: string) => Promise<Partial<UserProfile>>;
+  fetchUserSegment: (id: string) => Promise<UserSegmentResponse>;
+  triggerSegmentPredict: (id: string) => Promise<unknown>;
 }
 
 export function useUser(): UseUserReturn {
@@ -19,6 +44,8 @@ export function useUser(): UseUserReturn {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // ─── Auth ────────────────────────────────────────────────────────────────────
 
   const login = async (customerId: string, rememberMe = false): Promise<AuthUser> => {
     setLoading(true);
@@ -47,5 +74,51 @@ export function useUser(): UseUserReturn {
     setUser(null);
   };
 
-  return { user, loading, error, login, logout };
+  // ─── Helper: ambil token dari session ───────────────────────────────────────
+
+  const getToken = (): string => {
+    const session = getSession();
+    if (!session?.token) throw new Error("Sesi tidak ditemukan. Silakan login ulang.");
+    return session.token;
+  };
+
+  // ─── User Data ───────────────────────────────────────────────────────────────
+
+  /** GET /api/users/ — admin only */
+  const fetchAllUsers = useCallback(async (): Promise<UserProfile[]> => {
+    return getAllUsers(getToken());
+  }, []);
+
+  /** GET /api/users/with-segments — admin only */
+  const fetchAllUsersWithSegments = useCallback(async (): Promise<UsersWithSegmentsResponse> => {
+    return getAllUsersWithSegments(getToken());
+  }, []);
+
+  /** GET /api/users/:id — admin atau diri sendiri */
+  const fetchUserById = useCallback(async (id: string): Promise<Partial<UserProfile>> => {
+    return getUserById(getToken(), id);
+  }, []);
+
+  /** GET /api/users/:id/segment — admin atau diri sendiri */
+  const fetchUserSegment = useCallback(async (id: string): Promise<UserSegmentResponse> => {
+    return getUserSegment(getToken(), id);
+  }, []);
+
+  /** POST /api/users/:id/segment/predict — admin atau diri sendiri */
+  const triggerSegmentPredict = useCallback(async (id: string): Promise<unknown> => {
+    return predictUserSegment(getToken(), id);
+  }, []);
+
+  return {
+    user,
+    loading,
+    error,
+    login,
+    logout,
+    fetchAllUsers,
+    fetchAllUsersWithSegments,
+    fetchUserById,
+    fetchUserSegment,
+    triggerSegmentPredict,
+  };
 }

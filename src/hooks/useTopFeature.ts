@@ -1,7 +1,7 @@
 // src/hooks/useTopFeature.ts
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import useSWR from "swr";
 import { getTopFeatures, type TopFeatureItem } from "../services/dashboard";
 import { getSession } from "../services/user";
 
@@ -12,31 +12,24 @@ interface UseTopFeatureReturn {
   refetch: () => void;
 }
 
+const fetcher = async ([_key, token]: [string, string]) => {
+  const response = await getTopFeatures(token);
+  return response.data;
+};
+
 export function useTopFeature(): UseTopFeatureReturn {
-  const [features, setFeatures] = useState<TopFeatureItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const session = typeof window !== "undefined" ? getSession() : null;
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const session = getSession();
-      if (!session?.token) throw new Error("Sesi tidak ditemukan. Silakan login ulang.");
+  const { data, error, isLoading, mutate } = useSWR(
+    session?.token ? ["topFeatures", session.token] : null,
+    fetcher,
+    { refreshInterval: 2000 } 
+  );
 
-      const response = await getTopFeatures(session.token);
-      setFeatures(response.data);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Gagal memuat top fitur";
-      setError(message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  return { features, loading, error, refetch: fetchData };
+  return {
+    features: data || [],
+    loading: isLoading,
+    error: error ? (error instanceof Error ? error.message : "Gagal memuat top fitur") : null,
+    refetch: () => mutate(),
+  };
 }

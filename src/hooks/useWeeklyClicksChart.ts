@@ -1,7 +1,7 @@
 // src/hooks/useWeeklyClicksChart.ts
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import useSWR from "swr";
 import { getWeeklyClicksChart, type DailyClicksData } from "../services/dashboard";
 import { getSession } from "../services/user";
 
@@ -26,38 +26,30 @@ function transformToChartItems(raw: DailyClicksData): ChartBarItem[] {
   }));
 }
 
+const fetcher = async ([_key, token]: [string, string]) => {
+  const response = await getWeeklyClicksChart(token);
+  return response.data;
+};
+
 export function useWeeklyClicksChart(): UseWeeklyClicksChartReturn {
-  const [data, setData] = useState<ChartBarItem[]>([]);
-  const [period, setPeriod] = useState("");
-  const [maxClicks, setMaxClicks] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const session = typeof window !== "undefined" ? getSession() : null;
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const session = getSession();
-      if (!session?.token) throw new Error("Sesi tidak ditemukan. Silakan login ulang.");
+  const { data: rawData, error, isLoading, mutate } = useSWR(
+    session?.token ? ["weeklyClicks", session.token] : null,
+    fetcher,
+    { refreshInterval: 2000 } 
+  );
 
-      const response = await getWeeklyClicksChart(session.token);
-      const items = transformToChartItems(response.data);
-      setData(items);
-      setPeriod(response.data.period);
-      // Hitung max untuk skala bar chart
-      const max = Math.max(...items.map((d) => d.clicks), 1);
-      setMaxClicks(max);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Gagal memuat chart";
-      setError(message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const data = rawData ? transformToChartItems(rawData) : [];
+  const maxClicks = rawData ? Math.max(...data.map((d) => d.clicks), 1) : 1;
+  const period = rawData ? rawData.period : "";
 
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  return { data, period, maxClicks, loading, error, refetch: fetchData };
+  return {
+    data,
+    period,
+    maxClicks,
+    loading: isLoading,
+    error: error ? (error instanceof Error ? error.message : "Gagal memuat chart") : null,
+    refetch: () => mutate(),
+  };
 }

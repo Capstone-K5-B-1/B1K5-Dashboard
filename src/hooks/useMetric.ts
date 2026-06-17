@@ -1,7 +1,7 @@
 // src/hooks/useMetric.ts
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import useSWR from "swr";
 import { getDashboardMetrics, type DashboardMetricsData } from "../services/dashboard";
 import { getSession } from "../services/user";
 
@@ -65,33 +65,27 @@ function transformToMetricCards(data: DashboardMetricsData): MetricCardData[] {
 
 // ─── Hook ──────────────────────────────────────────────────────────────────────
 
+const fetcher = async ([_key, token, segment]: [string, string, string | undefined]) => {
+  const response = await getDashboardMetrics(token, segment);
+  return response.data;
+};
+
 export function useMetric(initialSegment?: string): UseMetricReturn {
-  const [metrics, setMetrics] = useState<MetricCardData[]>([]);
-  const [raw, setRaw] = useState<DashboardMetricsData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const session = typeof window !== "undefined" ? getSession() : null;
 
-  const fetchMetrics = useCallback(async (segment?: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const session = getSession();
-      if (!session?.token) throw new Error("Sesi tidak ditemukan. Silakan login ulang.");
+  const { data, error, isLoading, mutate } = useSWR(
+    session?.token ? ["dashboardMetrics", session.token, initialSegment] : null,
+    fetcher,
+    { refreshInterval: 2000 }
+  );
 
-      const response = await getDashboardMetrics(session.token, segment);
-      setRaw(response.data);
-      setMetrics(transformToMetricCards(response.data));
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Gagal memuat metrik";
-      setError(message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const metrics = data ? transformToMetricCards(data) : [];
 
-  useEffect(() => {
-    fetchMetrics(initialSegment);
-  }, [fetchMetrics, initialSegment]);
-
-  return { metrics, raw, loading, error, refetch: fetchMetrics };
+  return {
+    metrics,
+    raw: data || null,
+    loading: isLoading,
+    error: error ? (error instanceof Error ? error.message : "Gagal memuat metrik") : null,
+    refetch: () => mutate(),
+  };
 }
